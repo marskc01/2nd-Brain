@@ -14,7 +14,7 @@ type Capture = {
   id: string;
   title: string;
   source_url: string | null;
-  input_data?: { text?: string; attachments?: { url?: string }[] };
+  input_data?: { text?: string; attachments?: { url?: string; type?: string }[] };
   source_kind: string;
   owner_note: string | null;
   state: string;
@@ -37,6 +37,13 @@ type Capture = {
     research?: { text: string; sources: { url: string; title: string }[] };
   } | null;
 };
+function captureTitle(c: Capture) {
+  if (c.title !== "New capture" || c.source_kind !== "instagram_dm") return c.title;
+  const attachments = c.input_data?.attachments || [];
+  if (attachments.some(a => a.type === "ig_reel" || /^https:\/\/(www\.)?instagram\.com\/reel\//i.test(a.url ?? ""))) return "Instagram reel";
+  return attachments.length ? "Instagram share" : "Instagram message";
+}
+
 type Artifact = {
   id: string;
   capture_id: string;
@@ -472,7 +479,7 @@ export default function Brain() {
     heartbeat && Date.now() - Date.parse(heartbeat) < 90000,
   );
   const filtered = data.captures.filter((c) =>
-    `${c.title} ${c.owner_note || ""}`
+    `${captureTitle(c)} ${c.owner_note || ""}`
       .toLowerCase()
       .includes(filter.toLowerCase()),
   );
@@ -888,7 +895,7 @@ export default function Brain() {
                   onClick={() => viewItem(c)}
                 >
                   <span>
-                    <b>{c.title}</b>
+                    <b>{captureTitle(c)}</b>
                     <small>{c.result_summary}</small>
                   </span>
                   <Badge value={c.content_state} />
@@ -924,7 +931,7 @@ export default function Brain() {
                     {c.content_state === "URL_ONLY" ? "↗" : "▤"}
                   </span>
                   <span className="grow">
-                    <b>{c.title}</b>
+                    <b>{captureTitle(c)}</b>
                     <small>{c.owner_note || c.result_summary}</small>
                   </span>
                   <Badge value={c.state} />
@@ -953,7 +960,7 @@ export default function Brain() {
                 <Badge value={selectedItem.state} />
                 <Badge value={selectedItem.content_state} />
               </div>
-              <h2>{selectedItem.title}</h2>
+              <h2>{captureTitle(selectedItem)}</h2>
               <p>{selectedItem.result_summary}</p>
               {safeLink(
                 selectedItem.source_url ||
@@ -985,9 +992,13 @@ export default function Brain() {
                 ))}
               </div>
               <p className="muted">
-                Sampled frames cover selected moments. A URL-only capture has
-                not been watched.
+                {["NEEDS_CONTENT", "URL_ONLY"].includes(selectedItem.content_state)
+                  ? "Your note can be saved even when the source can’t be analysed. If Instagram only provided a link, add an authorised clip or transcript below."
+                  : "Sampled frames cover selected moments, not the full video."}
               </p>
+              {!demo && !workerLive && ["received", "retrying"].includes(selectedItem.state) && (
+                <p className="muted">Capture saved. Processing is waiting for the worker to reconnect.</p>
+              )}
               {selectedItem.understanding && (
                 <>
                   <h3>Understanding</h3>
@@ -1704,6 +1715,8 @@ function UsageGuide() {
         Natural language works too. With no instruction, the model chooses a
         private workflow from the available content and your saved context.
       </p>
+      <h3>Send a reel and an instruction</h3>
+      <p>Share the reel with @kdn_brain, then send one plain-text message in the same chat within two minutes. Open the reel in Inbox to confirm your instruction is attached.</p>
       <h3>When a Reel cannot be accessed</h3>
       <p>
         The item remains in your Inbox with “URL only” or “Needs content.” Open
